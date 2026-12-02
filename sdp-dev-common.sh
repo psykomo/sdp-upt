@@ -3,22 +3,24 @@
 
 RUN_DIR="$ROOT_DIR/.run"
 LEGACY_DIR="$ROOT_DIR/102sdp"
+PUSAT_DIR="$ROOT_DIR/sdp-pusat-legacy"
 API_DIR="$ROOT_DIR/sdp-upt-api"
 FRONTEND_DIR="$ROOT_DIR/sdp-upt-frontend"
 
 LEGACY_PHP="/opt/homebrew/opt/php@7.4/bin/php"
 HOST="127.0.0.1"
-# Officer-facing bind (legacy + SPA). API stays on loopback, like UPT.
+# Officer-facing bind (legacy + pusat + SPA). API stays on loopback, like UPT.
 OFFICER_BIND="${OFFICER_BIND:-0.0.0.0}"
 API_BIND="${API_BIND:-127.0.0.1}"
 DB_CONTAINER="sdp-mariadb"
 DB_PORT=3307
 
 LEGACY_PORT=8080
+PUSAT_PORT="${PUSAT_PORT:-9080}"
 API_PORT=8081
 FRONTEND_PORT=8082
 
-APP_ORDER=(legacy api frontend)
+APP_ORDER=(legacy pusat api frontend)
 
 lan_ip() {
 	ipconfig getifaddr en0 2>/dev/null || ipconfig getifaddr en1 2>/dev/null || true
@@ -27,6 +29,7 @@ lan_ip() {
 port_for_app() {
 	case "$1" in
 		legacy) print -r -- "$LEGACY_PORT" ;;
+		pusat) print -r -- "$PUSAT_PORT" ;;
 		api) print -r -- "$API_PORT" ;;
 		frontend) print -r -- "$FRONTEND_PORT" ;;
 		*) return 1 ;;
@@ -37,6 +40,7 @@ normalize_app() {
 	case "$1" in
 		all) print -r -- all ;;
 		legacy|old|8080) print -r -- legacy ;;
+		pusat|legacy-pusat|national|9080) print -r -- pusat ;;
 		api|8081) print -r -- api ;;
 		frontend|ui|8082) print -r -- frontend ;;
 		*) return 1 ;;
@@ -77,6 +81,8 @@ is_sdp_process() {
 	[[ "$cmd" == *'spark serve'* ]] && return 0
 	[[ "$cmd" == *php* && "$cmd" == *"$API_DIR"* ]] && return 0
 	[[ "$cmd" == *php* && "$cmd" == *"$LEGACY_DIR"* ]] && return 0
+	[[ "$cmd" == *php* && "$cmd" == *"$PUSAT_DIR"* ]] && return 0
+	[[ "$cmd" == *php* && "$cmd" == *"legacy-pusat/router.php"* ]] && return 0
 	[[ "$cmd" == *caddy*'--config'* ]] && return 0
 	[[ "$cmd" == *caddy*' run'* ]] && return 0
 	[[ "$cmd" == *'react-router'* ]] && return 0
@@ -201,7 +207,7 @@ resolve_app_targets() {
 
 	for arg in "$@"; do
 		if ! name="$(normalize_app "$arg")"; then
-			echo "Unknown app: $arg (use all, legacy, api, or frontend)" >&2
+			echo "Unknown app: $arg (use all, legacy, pusat, api, or frontend)" >&2
 			return 1
 		fi
 		if [[ "$name" == all ]]; then
@@ -223,7 +229,7 @@ do_stop() {
 	fi
 
 	# Stop frontend first so it does not keep calling a dying API.
-	for name in frontend api legacy; do
+	for name in frontend api pusat legacy; do
 		if (( ${targets[(Ie)$name]} )); then
 			stop_named "$name" "$(port_for_app "$name")"
 		fi

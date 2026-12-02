@@ -10,7 +10,7 @@ This is the procedure for one action. It is not Identitas-specific. Copy the las
 | App | Folder | Local URL / role |
 |---|---|---|
 | Legacy UPT (CI2, PHP 7.4) | `102sdp/` (`sdp/`, `system/`) | http://127.0.0.1:8080 — production UPT tree |
-| Legacy Kanwil/Pusat (CI2) | `sdp-pusat-legacy/` (`www/sdp_pusat/`, `system/`) | Reference only for national behavior (not wired to `start-sdp.sh` yet) |
+| Legacy Kanwil/Pusat (CI2, PHP 7.4) | `sdp-pusat-legacy/` (`www/sdp_pusat/`, `system/`) | http://127.0.0.1:9080 — production Kanwil/Pusat tree (`sdp_pusat`) |
 | API (CI4, latest PHP) | `sdp-upt-api/` | http://127.0.0.1:8081 |
 | Frontend (React Router 8 SPA) | `sdp-upt-frontend/` | http://127.0.0.1:8082 and LAN IP (`/api` → localhost :8081) |
 
@@ -18,8 +18,8 @@ This is the procedure for one action. It is not Identitas-specific. Copy the las
 
 ```bash
 ./start-sdp.sh --dev        # porting: Vite HMR on :8082, no rebuild
-./start-sdp.sh              # UPT-shaped: build + Caddy on :8082
-./start-sdp.sh api          # one of: legacy | api | frontend
+./start-sdp.sh              # UPT-shaped: build + Caddy on :8082 (starts legacy, pusat, api, frontend)
+./start-sdp.sh api          # one of: legacy | pusat | api | frontend
 ./start-sdp.sh status
 ./stop-sdp.sh [app]
 ```
@@ -35,14 +35,15 @@ This app is React Router Framework Mode, **SPA** (`ssr: false`). Use `clientLoad
 
 ## 1. Name the slice
 
-From the live URL:
+From the live `:8080` (`102sdp`) or `:9080` (`sdp-pusat-legacy`) URL:
 
+- Source tree(s): shared (`102sdp` + `sdp-pusat-legacy`) or **`sdp-pusat-legacy` only**
 - Controller and method
-- Menu id (`cekSecurity("…")` or `$id_menu`)
+- Menu id (`cekSecurity("…")` or `$id_menu`), or non-menu / public route (`Sessionnative::$exclude_page`, custom auth check)
 - Views, models, helpers, tables
 - What this slice will **not** include
 
-Map: URL → PHP → SQL → UI → leftover actions. For PHP, open the matching controller/method in **both** `102sdp` and `sdp-pusat-legacy` (controller names usually match; bodies may diverge). Check legacy drift (`./scripts/triage-legacy.sh`) at slice kickoff and again right before cutover ([`LEGACY-SYNC.md`](LEGACY-SYNC.md)).
+Map: URL → PHP → SQL → UI → leftover actions. For PHP, open the matching controller/method in **both** `102sdp` and `sdp-pusat-legacy` (controller names usually match; bodies may diverge; if the controller does not exist in `102sdp`, mark it `sdp-pusat-legacy` only). Check legacy drift (`./scripts/triage-legacy.sh`) at slice kickoff and again right before finishing ([`LEGACY-SYNC.md`](LEGACY-SYNC.md)).
 
 ## 2. Runtime profiles (UPT / Pusat / Kanwil)
 
@@ -132,22 +133,32 @@ Branch on `CurrentUser` — **not** on `tenancy.mode`. Profile resolution order 
 
 Record row-scope behavior in [`PORTING-PROGRESS.md`](PORTING-PROGRESS.md) notes (see profile tags).
 
+### National-only (`sdp-pusat-legacy`-only) slices
+
+Some pages/menus exist only in `sdp-pusat-legacy/` (`:9080`, absent from `102sdp/`). When porting one:
+
+1. **Never modify `sdp-pusat-legacy/`** — unlike `102sdp/`, do **not** add `Sdp_sso`, PHP redirect hooks, or `CutoverRollback` to `sdp-pusat-legacy/`. It stays read-only on `production` (`:9080`). Ported national-only screens are accessed directly on the SPA (`:8082`) against the national API (`env.national`, `shared_database` on `sdp_pusat`).
+2. **Gate profile access in API + SPA** — `db_sdp` and `sdp_pusat` share `hak_akses` role rows, so `hak_akses` alone cannot hide a national-only menu from UPT officers. Set `'profiles'` on the [`PortedMenuRegistry`](../sdp-upt-api/app/Modules/Auth/Support/PortedMenuRegistry.php) entry (e.g. `['pusat']`, `['kanwil']`, or `['pusat', 'kanwil']`); `RbacService` automatically omits disallowed menus from `/auth/me` `menus` and `MenuAccessFilter` returns `403`. For legacy routes without `cekSecurity` / `$id_menu`, enforce the exact `CurrentUser` profile check in the controller or service.
+3. **Verify on `sdp_pusat`** — switch `sdp-upt-api/.env` to `env.national`, test the allowed profile(s) (`admin` / `admin` for Pusat, `kanwil_jambi` / `admin` for Kanwil), and verify UPT officers see neither the nav item nor API access (`UPT N/A`).
+
 **Verify** (profiles)
 
-- **UPT:** real row on local `db_sdp` — required before cutover.
-- **Pusat / Kanwil:** on `sdp_pusat` when available (separate logins or roles if you have them). If not available locally, ship UPT verify and record Pusat/Kanwil as ⬜ in [`PORTING-PROGRESS.md`](PORTING-PROGRESS.md).
+- **Shared / UPT slices:** real row on local `db_sdp` (`UPT ✅`) is required before `102sdp` cutover; verify Pusat / Kanwil on `sdp_pusat` when available (or record `⬜` in [`PORTING-PROGRESS.md`](PORTING-PROGRESS.md)).
+- **`sdp-pusat-legacy`-only slices:** verify on `sdp_pusat` (`env.national`) for the applicable national profile(s) (`Pusat ✅` / `Kanwil ✅`) and tag `UPT N/A` (hidden from UPT nav, `403` on UPT).
 
 Do not ship UPT-only behavior when legacy has a Pusat or Kanwil branch unless the gap is written in progress notes.
 
-**Slice prompt (paste with a 8080 URL)**
+**Slice prompts**
 
-> Port per `docs/PORTING.md`. Read the slice in **both** `102sdp` and `sdp-pusat-legacy`. Grep and port **UPT**, **Pusat** (`isPusat`), and **Kanwil** (`isKanwil`) — mirror each branch exactly (`Pusat only`, `Kanwil only`, or `Pusat \|\| Kanwil`); unify tree diffs into one API/SPA. Standalone Kanwil deploy is out of scope. Same routes; branch in API/services. **Wire row scope** on perkara-bound slices (§2 Row scope). Verify on UPT; tag Pusat and Kanwil in `PORTING-PROGRESS.md`.
+> **`:8080` (UPT / shared URL):** Port per `docs/PORTING.md`. Read the slice in **both** `102sdp` and `sdp-pusat-legacy`. Grep and port **UPT**, **Pusat** (`isPusat`), and **Kanwil** (`isKanwil`) — mirror each branch exactly (`Pusat only`, `Kanwil only`, or `Pusat \|\| Kanwil`); unify tree diffs into one API/SPA. Standalone Kanwil deploy is out of scope. Same routes; branch in API/services. **Wire row scope** on perkara-bound slices (§2 Row scope). Cut over in `102sdp` only (never modify `sdp-pusat-legacy`). Verify on UPT; tag Pusat and Kanwil in `PORTING-PROGRESS.md`.
+
+> **`:9080` (`sdp-pusat-legacy`-only URL):** Port per `docs/PORTING.md` §2 National-only. Read `sdp-pusat-legacy` as sole legacy source; do **not** modify `sdp-pusat-legacy/` or add cutover hooks. Gate the menu/route to the allowed profile(s) (`PortedMenuRegistry` `profiles` and/or `CurrentUser` check so UPT stays hidden/`403`). **Wire row scope** if perkara-bound (§2 Row scope). Verify on `sdp_pusat` (`env.national`) for Pusat/Kanwil and tag `UPT N/A` in `PORTING-PROGRESS.md`.
 
 ## 3. Inspect the live page
 
-Log in on 8080 (UPT tree). Use `?legacy=1` if that URL already cut over.
+Log in on 8080 (UPT tree, `admin` / `admin`) or 9080 (`sdp-pusat-legacy`, Pusat `admin` / `admin` or Kanwil `kanwil_jambi` / `admin`). Use `?legacy=1` if a URL on 8080 already cut over.
 
-Note fields, lookups and “lain-lain” overrides, buttons, files under `upload/…`, empty/404/permission behavior, and **UPT vs Pusat vs Kanwil** differences (see §2). For national-only UI you cannot click locally yet, read `sdp-pusat-legacy` views/controllers as the second source of truth.
+Note fields, lookups and “lain-lain” overrides, buttons, files under `upload/…`, empty/404/permission behavior, and **UPT vs Pusat vs Kanwil** differences (see §2). For national-only UI or flows, inspect both the live `:9080` server and `sdp-pusat-legacy` views/controllers as the second source of truth.
 
 ## 4. API
 
@@ -163,16 +174,17 @@ New API-only tables use the same pattern. Do not split “legacy = repository, n
 - One repository per module aggregate (`IdentitasRepository` for `identitas` plus its sidik jari / kemiripan / log writes). A dedicated search repository is fine when the list query is a different shape.
 - Lookups stay in `DeskripsiLookup` / the Lookup module. Do not re-query `daftar_referensi` inside a domain service.
 - Module under `sdp-upt-api/app/Modules/<Domain>/` (Indonesian name for a pemasyarakatan process: `Identitas`, not `Identity`)
-- Route in `api/v1`, behind `jwt` and `menu:<id>[,<tipe>]`
+- Route in `api/v1`, behind `jwt` and `menu:<id>[,<tipe>]` (for legacy routes without `cekSecurity` / `$id_menu`, e.g. `Sessionnative::$exclude_page` dashboards, match legacy auth and enforce `CurrentUser` profile checks in the controller/service)
 - Register every new top-level menu once in `sdp-upt-api/app/Modules/Auth/Support/PortedMenuRegistry.php` (`PortedMenuRegistry::all()`) so `/auth/me` (`access` + `menus`) and the SPA nav expose it automatically:
   ```php
   [
-      'id'    => '<ID_MENU>',   // legacy hak_akses.Id_Menu
-      'key'   => '<slug>',      // stable identifier
-      'label' => '<Label>',     // SPA nav label
-      'path'  => '/<route>',    // SPA route path
-      'icon'  => 'id-card',     // icon key mapped in app-layout.tsx
-      'tipe'  => 1,             // 1 = HQ read-only (master data), 0 = HQ writable; match menu:<id>[,<tipe>] and legacy cekSecurity($id_menu, $tipe)
+      'id'       => '<ID_MENU>',   // legacy hak_akses.Id_Menu
+      'key'      => '<slug>',      // stable identifier
+      'label'    => '<Label>',     // SPA nav label
+      'path'     => '/<route>',    // SPA route path
+      'icon'     => 'id-card',     // icon key mapped in app-layout.tsx
+      'tipe'     => 1,             // 1 = HQ read-only (master data), 0 = HQ writable; match menu:<id>[,<tipe>] and legacy cekSecurity($id_menu, $tipe)
+      'profiles' => ['pusat'],     // optional: omit for all profiles; set ['pusat'], ['kanwil'], or ['pusat', 'kanwil'] for profile-restricted menus
   ]
   ```
 - Dual-password (`LoginDP`) flows: call `POST /api/v1/auth/supervisor` with `menuId`, `resourceKey`, and `action` (`AuthService::issueSupervisorGrant` / `readSupervisorGrant`)
@@ -198,7 +210,9 @@ This app is React Router Framework Mode, SPA (`ssr: false`). Before changing rou
 - `npm run typecheck` in `sdp-upt-frontend`
 - Update already-ported lists so the new action no longer points at 8080
 
-## 6. Cut over
+## 6. Cut over (`102sdp` / `:8080` only)
+
+**Scope:** Cutover hooks apply **only to `102sdp/` (`:8080`)**. Skip §6 completely for `sdp-pusat-legacy`-only slices (never modify `sdp-pusat-legacy/`). For shared slices, add the hook in `102sdp/` only and leave `sdp-pusat-legacy/` untouched.
 
 After `cekSecurity`:
 
@@ -225,16 +239,27 @@ Public hosts (`sdp.caripasal.com`, `sdp-api…`, `sdp-front…`) already flow th
 
 ## 7. Verify
 
-- Real row from this DB (UPT: `db_sdp`)
+**Shared / UPT slices (`102sdp`):**
+
+- Real row from local DB (`db_sdp`, and `sdp_pusat` when available)
 - UPT / Pusat / Kanwil / multi-tenant behavior via `tests/feature/<Module>ProfilesFeatureTest.php` and `./scripts/verify-profiles.sh`
 - Row scope: cross-profile 403 on national (`sdp_pusat`) verified automatically (§2 Row scope)
-- Old URL without `legacy=1` lands on the new page, still logged in
+- Old `:8080` URL without `legacy=1` lands on the new page, still logged in
 - `?legacy=1` still shows PHP
 - 404 and no permission
-- Unported buttons still open 8080
+- Unported buttons still open `:8080`
 - If tunnels are up, cutover goes to the public frontend host
 
-Then update `PORTING-PROGRESS.md` (include profile tags — see progress file) and append this slice's legacy files, owned tables, and cutover URLs to `scripts/legacy-watch.conf` ([`LEGACY-SYNC.md`](LEGACY-SYNC.md)).
+**`sdp-pusat-legacy`-only slices (`:9080`):**
+
+- Switch `sdp-upt-api/.env` to `env.national` (`shared_database` on `sdp_pusat`), restart API (`./stop-sdp.sh api && ./start-sdp.sh api`)
+- Direct `:8082` route + SPA nav work for the allowed profile(s) (`admin` / `admin` Pusat, `kanwil_jambi` / `admin` Kanwil)
+- Disallowed profiles (including UPT) do not see the menu in `/auth/me` and receive `403` (or `404`) from the API
+- Row scope (if perkara-bound) and profile feature tests pass via `./scripts/verify-profiles.sh`
+- Unported buttons/links still point to `:9080` (`legacy.baseURL` in `env.national`)
+- `git -C sdp-pusat-legacy status --short` stays completely empty (no edits to `sdp-pusat-legacy/`)
+
+Then update `PORTING-PROGRESS.md` (include profile tags — see progress file) and append this slice's legacy files, owned tables, and URLs to `scripts/legacy-watch.conf` ([`LEGACY-SYNC.md`](LEGACY-SYNC.md)) so `./scripts/triage-legacy.sh` tracks upstream drift in both repos.
 
 ## 8. Schema
 
@@ -257,9 +282,9 @@ Officers enroll in `SDP.Registration.exe` (IE WebBrowser + Neurotec + `window.ex
 
 The Java applet on `viewEdit` is dead. Do not revive it.
 
-## 10. Rollback
+## 10. Rollback (`102sdp` cutover only)
 
-No MariaDB change. PHP owns the switch so rollback still works when Node and CI4 are down.
+No MariaDB change. PHP owns the `102sdp` cutover switch so rollback still works when Node and CI4 are down (`sdp-pusat-legacy` has no cutover hooks and needs no rollback file).
 
 Files next to the local config wrapper (`102sdp/system/application/config/`), gitignored:
 

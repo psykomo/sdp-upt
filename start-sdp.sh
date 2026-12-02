@@ -1,11 +1,12 @@
 #!/bin/zsh
 # Start the local SDP 4.0 stack, or one app:
 #   legacy   :8080  (all interfaces, like UPT)
+#   pusat    :9080  (all interfaces, sdp-pusat-legacy on sdp_pusat)
 #   api      :8081  (127.0.0.1 only)
 #   frontend :8082  (all interfaces; /api → localhost :8081)
 #
 # Usage:
-#   ./start-sdp.sh                # all three
+#   ./start-sdp.sh                # all four
 #   ./start-sdp.sh api            # one app
 #   ./start-sdp.sh api frontend   # more than one
 #   ./start-sdp.sh --kill api     # kill that port, then start
@@ -25,19 +26,20 @@ typeset -a STOP_ARGS=()
 
 usage() {
 	cat <<'EOF'
-Start the local SDP 4.0 stack (legacy 8080, API 8081, frontend 8082).
+Start the local SDP 4.0 stack (legacy 8080, pusat 9080, API 8081, frontend 8082).
 
 Usage:
-  ./start-sdp.sh                     Start all three (Caddy serves a built SPA)
+  ./start-sdp.sh                     Start all four (Caddy serves a built SPA)
   ./start-sdp.sh --dev               Same, but Vite HMR on :8082 (no build)
   ./start-sdp.sh all                 Same as ./start-sdp.sh
-  ./start-sdp.sh legacy              Start only http://127.0.0.1:8080
+  ./start-sdp.sh legacy              Start only http://127.0.0.1:8080 (UPT)
+  ./start-sdp.sh pusat               Start only http://127.0.0.1:9080 (Kanwil/Pusat)
   ./start-sdp.sh api                 Start only http://127.0.0.1:8081
   ./start-sdp.sh frontend            Start only http://127.0.0.1:8082
   ./start-sdp.sh --dev frontend      Vite only (legacy/API already running)
   ./start-sdp.sh api frontend        Start more than one
   ./start-sdp.sh --kill [app]        Kill leftover SDP process on that port, then start
-  ./start-sdp.sh stop [app]          Stop all, or legacy / api / frontend
+  ./start-sdp.sh stop [app]          Stop all, or legacy / pusat / api / frontend
   ./start-sdp.sh status              Show port and pid status
 
 --dev is for porting slices (HMR). Omit it to check the UPT-shaped static SPA.
@@ -49,6 +51,7 @@ EOF
 url_for_app() {
 	case "$1" in
 		legacy) print -r -- "http://$HOST:$LEGACY_PORT/" ;;
+		pusat) print -r -- "http://$HOST:$PUSAT_PORT/" ;;
 		api) print -r -- "http://$HOST:$API_PORT/" ;;
 		frontend) print -r -- "http://$HOST:$FRONTEND_PORT/identitas" ;;
 		*) return 1 ;;
@@ -57,7 +60,7 @@ url_for_app() {
 
 wait_url_for_app() {
 	case "$1" in
-		legacy|api|frontend) print -r -- "http://$HOST:$(port_for_app "$1")/" ;;
+		legacy|pusat|api|frontend) print -r -- "http://$HOST:$(port_for_app "$1")/" ;;
 		*) return 1 ;;
 	esac
 }
@@ -65,6 +68,7 @@ wait_url_for_app() {
 label_for_app() {
 	case "$1" in
 		legacy) print -r -- Legacy ;;
+		pusat) print -r -- "Pusat legacy" ;;
 		api) print -r -- API ;;
 		frontend) print -r -- Frontend ;;
 		*) print -r -- "$1" ;;
@@ -84,7 +88,7 @@ while (( $# > 0 )); do
 			break
 			;;
 		status) ACTION="status" ;;
-		all|legacy|old|8080|api|8081|frontend|ui|8082)
+		all|legacy|old|8080|pusat|legacy-pusat|national|9080|api|8081|frontend|ui|8082)
 			if [[ "$ACTION" == stop ]]; then
 				STOP_ARGS+=("$1")
 			else
@@ -209,6 +213,76 @@ start_legacy() {
 	write_pid legacy $!
 }
 
+ensure_pusat_local_overlay() {
+	local overlay_src="$ROOT_DIR/scripts/legacy-pusat/config"
+	local overlay_link="$PUSAT_DIR/system/application/config/local"
+	local exclude_file="$PUSAT_DIR/.git/info/exclude"
+	local pattern
+
+	if [[ ! -d "$overlay_src" ]]; then
+		echo "Missing Pusat local config overlay: $overlay_src" >&2
+		return 1
+	fi
+
+	if [[ -e "$overlay_link" && ! -L "$overlay_link" ]]; then
+		echo "Expected $overlay_link to be a symlink or absent (found real file/directory)." >&2
+		return 1
+	fi
+	ln -sfn "$overlay_src" "$overlay_link"
+
+	if [[ -d "$PUSAT_DIR/.git/info" ]]; then
+		touch "$exclude_file"
+		for pattern in \
+			"/system/application/config/local" \
+			"/system/application/logs/log-*.php" \
+			"/system/application/logs/QueryLog-*.php" \
+			".DS_Store"
+		do
+			if ! grep -Fqx "$pattern" "$exclude_file" 2>/dev/null; then
+				print -r -- "$pattern" >>"$exclude_file"
+			fi
+		done
+	fi
+}
+
+start_pusat() {
+	local router="$ROOT_DIR/scripts/legacy-pusat/router.php"
+	local docroot="$PUSAT_DIR/www/sdp_pusat"
+	local pusat_db="${SDP_PUSAT_DB:-sdp_pusat}"
+	local db_user="${SDP_DB_USER:-sdp}"
+	local db_pass="${SDP_DB_PASS:-sdp_local}"
+
+	if [[ ! -x "$LEGACY_PHP" ]]; then
+		echo "PHP 7.4 was not found at: $LEGACY_PHP" >&2
+		return 1
+	fi
+	if [[ ! -d "$docroot" ]]; then
+		echo "Pusat legacy docroot was not found at: $docroot" >&2
+		return 1
+	fi
+	if [[ ! -f "$router" ]]; then
+		echo "Pusat legacy router was not found at: $router" >&2
+		return 1
+	fi
+
+	ensure_pusat_local_overlay || return 1
+
+	local found_db
+	found_db="$(docker exec "$DB_CONTAINER" mariadb -u"$db_user" -p"$db_pass" -N -e "SHOW DATABASES LIKE '$pusat_db';" 2>/dev/null || true)"
+	if [[ "$found_db" != "$pusat_db" ]]; then
+		echo "Database '$pusat_db' was not found on $DB_CONTAINER." >&2
+		echo "Run ./scripts/dev-mariadb-prod-sim.sh first (see docs/LOCAL-DATABASE.md)." >&2
+		return 1
+	fi
+
+	echo "Starting Pusat legacy on $OFFICER_BIND:$PUSAT_PORT ($pusat_db)"
+	(
+		cd "$PUSAT_DIR"
+		exec nohup "$LEGACY_PHP" -S "$OFFICER_BIND:$PUSAT_PORT" -t "$docroot" "$router"
+	) </dev/null >"$RUN_DIR/pusat.log" 2>&1 &
+	write_pid pusat $!
+}
+
 start_api() {
 	if ! command -v php >/dev/null 2>&1; then
 		echo "php was not found on PATH (needed for the CI4 API)." >&2
@@ -271,6 +345,7 @@ start_frontend() {
 start_named() {
 	case "$1" in
 		legacy) start_legacy ;;
+		pusat) start_pusat ;;
 		api) start_api ;;
 		frontend) start_frontend ;;
 		*) return 1 ;;
@@ -287,7 +362,7 @@ do_start() {
 	fi
 
 	for name in "${targets[@]}"; do
-		if [[ "$name" == legacy || "$name" == api ]]; then
+		if [[ "$name" == legacy || "$name" == pusat || "$name" == api ]]; then
 			needs_db=1
 		fi
 	done

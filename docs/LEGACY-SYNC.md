@@ -12,7 +12,7 @@ Both legacy trees (`102sdp` and `sdp-pusat-legacy`) keep receiving updates while
 | Repo | Directory | Upstream ref | Local branch | Merge rule |
 |---|---|---|---|---|
 | `102sdp` (UPT) | `102sdp/` | `origin/staging` | `feat/modernisasi_sdp` | **Merge (`git merge origin/staging`), never rebase** |
-| `pusat` (Kanwil/Pusat) | `sdp-pusat-legacy/` | `origin/production` | `production` | Fast-forward `production` to `origin/production` until national cutover hooks exist |
+| `pusat` (Kanwil/Pusat) | `sdp-pusat-legacy/` | `origin/production` | `production` | Fast-forward `production` to `origin/production` (never modified for cutover) |
 
 Single source of truth for watermarks, watched paths, owned tables, and cutover URLs: [`scripts/legacy-watch.conf`](../scripts/legacy-watch.conf).
 
@@ -21,7 +21,7 @@ Single source of truth for watermarks, watched paths, owned tables, and cutover 
 - **Always `git merge origin/staging` into `feat/modernisasi_sdp` — never rebase.** Branch history is shared on `origin` with the team, and merging scales cleanly as cutover hooks accumulate. `git diff origin/staging...feat/modernisasi_sdp` always shows pure cutover glue.
 - Keep `feat/modernisasi_sdp` pure cutover glue (`Sdp_sso`, `CutoverRollback`, 5-line redirect hooks right after `cekSecurity()`). Do not mix legacy business-logic edits into `feat/modernisasi_sdp`.
 - Upstream `102sdp` intentionally omits `.gitignore`, so keep local runtime/config excludes in `102sdp/.git/info/exclude` rather than committing a `.gitignore`.
-- Once national cutover hooks are wired in `sdp-pusat-legacy`, follow the same `feat/modernisasi_sdp` + periodic `git merge origin/production` rule.
+- `sdp-pusat-legacy` is **never modified for cutover** (unlike `102sdp`, it gets no `Sdp_sso`, `CutoverRollback`, or redirect hooks). Local dev runs via `scripts/legacy-pusat/` (`CI2 ENVIRONMENT='local'` symlinked and git-excluded), keeping `production` clean for `git merge --ff-only origin/production`.
 
 ## Sync & triage procedure (periodic drops)
 

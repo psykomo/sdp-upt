@@ -3,9 +3,10 @@
 # Frontend is Caddy on :8082 (not Node). API is spark on :8081.
 # Does not stop OrbStack, MariaDB, or other containers (e.g. Adminer on :8080).
 #
-#   ./stop-sdp.sh              # all three
+#   ./stop-sdp.sh              # all four
 #   ./stop-sdp.sh all
 #   ./stop-sdp.sh legacy
+#   ./stop-sdp.sh pusat
 #   ./stop-sdp.sh api
 #   ./stop-sdp.sh frontend     # stop Caddy on :8082
 #   ./stop-sdp.sh api frontend
@@ -21,9 +22,10 @@ usage() {
 Stop the local SDP 4.0 stack.
 
 Usage:
-  ./stop-sdp.sh                 Stop legacy, API, and frontend
+  ./stop-sdp.sh                 Stop legacy, pusat, API, and frontend
   ./stop-sdp.sh all             Same as above
   ./stop-sdp.sh legacy          Stop only http://127.0.0.1:8080
+  ./stop-sdp.sh pusat           Stop only http://127.0.0.1:9080
   ./stop-sdp.sh api             Stop only http://127.0.0.1:8081
   ./stop-sdp.sh frontend        Stop Caddy on http://127.0.0.1:8082
   ./stop-sdp.sh api frontend    Stop more than one

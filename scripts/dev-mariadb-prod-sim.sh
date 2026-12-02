@@ -170,10 +170,10 @@ echo "Seeding Kanwil test user on sdp_pusat (kanwil_jambi / admin, KANWIL=05)...
 mysql_app sdp_pusat <<'SQL'
 DELETE FROM pengguna WHERE ID_USER = 'kanwil_jambi';
 INSERT INTO pengguna (
-  ID_USER, ID_ROLE, LEVEL, PASSWORD, NAMA, IS_APPROVE, IS_DELETE, KANWIL
+  ID_USER, ID_ROLE, LEVEL, PASSWORD, NAMA, IS_APPROVE, IS_DELETE, KANWIL, IP_USER
 ) VALUES (
   'kanwil_jambi', 'admin', '4', '21232f297a57a5a743894a0e4a801fc3',
-  'Kanwil Jambi Test', 1, 0, '05'
+  'Kanwil Jambi Test', 1, 0, '05', '127.0.0.1'
 );
 SQL
 
@@ -193,7 +193,7 @@ cat <<'EOF'
 
 Done. Quick reference:
   UPT legacy     :8080  → db_sdp     (single)
-  National legacy:9080  → sdp_pusat  (shared_database) — ./start-sdp-national.sh
+  Pusat legacy   :9080  → sdp_pusat  (shared_database) — ./start-sdp.sh pusat (included in ./start-sdp.sh)
   API national   :8081  → cp sdp-upt-api/env.national sdp-upt-api/.env
   Tenant 093     login tenantId "093" → db093
   Tenant 001     login tenantId "001" → db001

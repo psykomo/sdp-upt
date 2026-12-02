@@ -35,8 +35,8 @@ JWT tenantId / uptId          →  093, 001   (not the full schema name)
 
 | Port | App | Database |
 |------|-----|----------|
-| 8080 | Legacy UPT | `db_sdp` |
-| 9080 | Legacy national (optional) | `sdp_pusat` |
+| 8080 | Legacy UPT (`102sdp`) | `db_sdp` |
+| 9080 | Legacy Kanwil/Pusat (`sdp-pusat-legacy`) | `sdp_pusat` |
 | 8081 | CI4 API | from `.env` |
 | 8082 | React SPA | (API via proxy) |
 
@@ -84,7 +84,7 @@ After copy, set machine-local values the templates leave blank or placeholder:
 
 - `jwt.secret` — required for login/JWT
 - `encryption.key` — required by CI4 (`php spark key:generate`, or copy from a working `.env`)
-- `legacy.root` — absolute path to the legacy tree that owns `upload/` (e.g. `…/102sdp/sdp`)
+- `legacy.root` — absolute path to the legacy tree that owns `upload/` (e.g. `…/102sdp/sdp` for UPT, or `…/sdp-pusat-legacy/www/sdp_pusat` when testing `sdp-pusat-legacy` media under `env.national`)
 
 `env.tenant` already sets `tenancy.databasePrefix = db`. Tunnel hosts (`public.*Host`) and `jwt.ttlHours` ship with the same defaults as a working `.env`.
 
@@ -144,24 +144,12 @@ POST /api/v1/auth/login
 SPA `/login` shows optional ID UPT when API is `shared_database` on Pusat boot (`requiresWorkingUptId`).
 
 ```bash
-./start-sdp-national.sh
+./start-sdp.sh pusat   # or ./start-sdp.sh (starts all four)
 ```
 
-Uses `SDP_LEGACY_PROFILE=national` and local wrappers under `102sdp/system/application/config/`:
+Runs `sdp-pusat-legacy/www/sdp_pusat` on `:9080` against `sdp_pusat` (override DB with `SDP_PUSAT_DB`) using `scripts/legacy-pusat/router.php` and the CI2 `ENVIRONMENT='local'` overlay under `scripts/legacy-pusat/config/` (symlinked to `sdp-pusat-legacy/system/application/config/local` and git-excluded so `sdp-pusat-legacy` stays clean). It uses an isolated session cookie (`sDp3PusatSeSsIOn`) so `:8080` and `:9080` stay logged in independently.
 
-- `database_national.local.php` — `sdp_pusat`
-- `config_national.local.php` — base URL `:9080`
-
-Install wrappers once:
-
-```bash
-cp scripts/legacy-national/database_national.local.php.example \
-  102sdp/system/application/config/database_national.local.php
-cp scripts/legacy-national/config_national.local.php.example \
-  102sdp/system/application/config/config_national.local.php
-```
-
-Pusat vs Kanwil on national: same DB, different login (`admin` vs `kanwil_jambi`).
+Pusat vs Kanwil on national: same DB, different login (`admin` vs `kanwil_jambi`, with `IP_USER='127.0.0.1'` seeded by `./scripts/dev-mariadb-prod-sim.sh`).
 
 ## Verify
 
@@ -202,3 +190,4 @@ SELECT DESKRIPSI FROM db001.daftar_referensi WHERE ID_LOOKUP='001';      -- 001
 - Konsolidasi FTP / binlog / CSV merge pipeline
 - Many UPTs in `sdp_pusat` (only 093’s data until more is merged)
 - Standalone Kanwil install
+- Pusat-only tables/views/columns or secondary DBs (`dwh` / `db_sdp_dwh`) not present in `db_sdp` — `dev-mariadb-prod-sim.sh` clones `sdp_pusat` from `db_sdp`, so when porting a `sdp-pusat-legacy`-only slice that depends on them, seed the needed schema/rows locally into `sdp_pusat` (e.g. via `scripts/sql/`) without modifying `db_sdp` tables PHP still reads.

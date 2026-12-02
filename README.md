@@ -15,8 +15,9 @@ This repo holds workspace docs and run scripts only. Clone the apps into `102sdp
 - SPA + proxy: [`docs/SPA-PROXY.md`](docs/SPA-PROXY.md)
 
 ```bash
-./start-sdp.sh --dev     # porting: Vite HMR on :8082
+./start-sdp.sh --dev     # porting: Vite HMR on :8082 (starts legacy :8080, pusat :9080, api :8081, frontend :8082)
 ./start-sdp.sh           # UPT-shaped: built SPA + Caddy on :8082
+./start-sdp.sh pusat     # start only sdp-pusat-legacy on :9080 (sdp_pusat)
 ./start-sdp.sh status
 ./stop-sdp.sh
 ```

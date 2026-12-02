@@ -50,7 +50,7 @@ For every page/menu that we are porting, we build the same structure but in more
 
 When one whole page/menu including all its features has been finished developed, we cutover the old page/menu by redirecting to the new page/menu in the new frontend.
 
-Threse apps run together side by side for UPT strangler cutover: UPT legacy (`102sdp`), API, and modern frontend. National legacy (`sdp-pusat-legacy`) is the second behavior reference until national cutover is wired the same way.
+Three apps run together side by side for UPT strangler cutover: UPT legacy (`102sdp` on `:8080`), API (`:8081`), and modern frontend (`:8082`). National legacy (`sdp-pusat-legacy` on `:9080`) runs alongside as a read-only dev reference server for Kanwil/Pusat and Pusat-only features and is not modified for strangler cutover redirects.
 
 The authentication should be seamless betweeen these 3 apps. User will just login in the legacy app, and the user will be automatically also logged in the the new frontend and the API.
 

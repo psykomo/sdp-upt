@@ -6,7 +6,7 @@ Copy the last **Done** row. Do not rebuild auth, origins, lookups, or the UI she
 
 Every slice: read matching PHP in **`102sdp`** (UPT) and **`sdp-pusat-legacy`** (Kanwil/Pusat), merge into one API/SPA. Note tree-vs-tree diffs under national notes.
 
-When a slice is cut over, add its key to `Sdp_sso::cutover_slices()` in `102sdp/system/application/libraries/Sdp_sso.php` so `/CutoverRollback` can toggle it.
+When a slice is cut over in `102sdp`, add its key to `Sdp_sso::cutover_slices()` in `102sdp/system/application/libraries/Sdp_sso.php` so `/CutoverRollback` can toggle it. For `sdp-pusat-legacy`-only slices (never modified for cutover), put `—` in the **Cutover key** column.
 
 Per-slice rollback (no DB): UPT admin at http://127.0.0.1:8080/CutoverRollback writes `sdp_cutover.local.php`. Pusat drops `sdp_cutover.pusat.php` via installer. Missing key = stay cut over. See `docs/PORTING.md` §10.
 
@@ -22,9 +22,9 @@ National notes: …
 
 - **Row scope** — how UPT / Kanwil / Pusat filtering is implemented (`perkara.ID_UPT`, `upt.KANWIL`, session keys, or N/A). Required for perkara-bound slices; see [`PORTING.md`](PORTING.md) §2 Row scope.
 
-- **UPT ✅** — verified on local `db_sdp` (required before cutover).
-- **Pusat ⬜** — verified on `sdp_pusat` with Pusat context when available.
-- **Kanwil ⬜** — verified on `sdp_pusat` with Kanwil context when available (Kanwil officer on national app, not standalone install).
+- **UPT ✅** — verified on local `db_sdp` (required before `102sdp` cutover). Tag `UPT N/A` on `sdp-pusat-legacy`-only slices (hidden from UPT nav, `403`/`404` on UPT).
+- **Pusat ⬜** — verified on `sdp_pusat` with Pusat context when available (required for `sdp-pusat-legacy`-only slices that apply to Pusat; `N/A` if Kanwil-only).
+- **Kanwil ⬜** — verified on `sdp_pusat` with Kanwil context when available (Kanwil officer on national app, not standalone install; `N/A` if Pusat-only).
 - **National notes** — which legacy branches apply (`isPusat` only, `isKanwil` only, `isPusat \|\| isKanwil`, `upt_session`, `kanwil_session`, columns, joins, media). Cite **`102sdp` vs `sdp-pusat-legacy`** when they disagree. If Pusat and Kanwil share one branch, say so. List gaps explicitly.
 
 Put profile lines in the **Notes** column or as bullets under the table row.
@@ -74,7 +74,7 @@ Cetak / biometrik / Dukcapil remain on 8080. Next Identitas work is optional (ve
 
 ## After Identitas
 
-Pick the next **menu** from the live legacy sidebar (logged in on 8080), then one action inside it. Record the `cekSecurity` / `$id_menu` value here when you start.
+Pick the next **menu** from the live legacy sidebar (logged in on `:8080` for UPT/shared or `:9080` for `sdp-pusat-legacy`-only), then one action inside it. Record the `cekSecurity` / `$id_menu` value (or `none — public/exclude_page` if omitted) here when you start.
 
 | Menu | ID_MENU | Status |
 |---|---|---|
