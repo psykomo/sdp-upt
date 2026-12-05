@@ -41,14 +41,9 @@ The API will have modular monolith architecture. It should be easy to maintain, 
 
 All the legacy codebases features will be ported in parity.
 
-The port will be done per module (strangler fig pattern).
+The port uses the strangler-fig pattern, one user-facing action (slice) at a time.
 
-I do not have yet a good porting strategy, but maybe we could start porting one page or one menu at a time from the legacy app.
-
-For every page/menu that we are porting, we build the same structure but in more modern UI inside this folder:
-`sdp-upt-frontend/`
-
-When one whole page/menu including all its features has been finished developed, we cutover the old page/menu by redirecting to the new page/menu in the new frontend.
+For every ported action, we build the modern UI in `sdp-upt-frontend/` and API endpoints in `sdp-upt-api/`. Once that action works and is verified, we cut over its old `102sdp/` (`:8080`) URL to redirect to the new frontend, leaving unported actions on legacy (`docs/PORTING.md` §6).
 
 Three apps run together side by side for UPT strangler cutover: UPT legacy (`102sdp` on `:8080`), API (`:8081`), and modern frontend (`:8082`). National legacy (`sdp-pusat-legacy` on `:9080`) runs alongside as a read-only dev reference server for Kanwil/Pusat and Pusat-only features and is not modified for strangler cutover redirects.
 

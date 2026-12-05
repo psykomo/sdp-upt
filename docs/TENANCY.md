@@ -19,16 +19,8 @@ Porting touches **two independent axes**. [`PORTING.md`](PORTING.md) §2 covers 
 | **Tenancy** | Which **schema** does this request connect to? | `tenancy.mode`, `TenantContext`, JWT `uptId` | `db_sdp`, `db093`, `sdp_pusat` |
 | **Site profile** | Is this officer **UPT**, **Pusat**, or **Kanwil**? | `daftar_referensi` `001`, `SiteContextService`, JWT `isPusat` / `isKanwil` | Asal UPT column, `kanwil_session` filters, blocked menus |
 
-- **Tenancy** = which MariaDB **schema** the API connects to, and whether one schema is shared by all officers or split per UPT.
-- **Site profile** = flags and session scoping **inside** whatever schema is connected.
-- In **`shared_database`**, UPT, Kanwil, and Pusat officers all use the **same** database (e.g. `sdp_pusat`). They differ by **site profile** (`isPusat`, `isKanwil`, UPT), not by schema.
-- **Row scope** (which rows inside the schema): wire on every perkara-bound ported slice from day one — procedure in [`PORTING.md`](PORTING.md) §2 Row scope; Identitas reference: `IdentitasAccessService`.
-- Standalone Kanwil (own install and DB) is **not** used or planned. Kanwil in this repo means **Kanwil officer on the national / shared database**.
-
-Code references:
-
-- Tenancy: `App\Modules\Shared\Tenancy\TenantContext`
-- Site profile: `App\Modules\Auth\Services\SiteContextService`, `CurrentUser` (`isPusat`, `isKanwil`, `isHq()` only when legacy combines both)
+- **Tenancy** = which MariaDB **schema** the API connects to (`App\Modules\Shared\Tenancy\TenantContext`).
+- **Site profile & row scope** = officer flags (`isPusat`, `isKanwil`) and row filtering **inside** the connected schema (`SiteContextService`, `CurrentUser`, `RowScope`, `PerkaraScopeRepository`). Standalone Kanwil is out of scope; full profile and row-scope rules live in [`PORTING.md`](PORTING.md) §2.
 
 ## Deploy targets (tenancy mapping)
 
@@ -161,11 +153,4 @@ database.default.password = …
 
 Row-level scoping beyond tenancy mode: `Shared\Access\RowScope` + `PerkaraScopeRepository` (`perkara.ID_UPT` / `upt.KANWIL`). `TenantContext::sharedDatabaseUptId()` remains a stub for generic reuse. Do not add `tenant_id` on legacy tables while PHP still reads them.
 
-`SiteContextService::resolve()` still reads `001` after connect — empty → `isPusat`, Kanwil code → `isKanwil`. On national `shared_database`, optional login `tenantId` / `uptId` sets UPT officer context (`isPusat=false`, JWT `uptId`) without switching schema — mirrors legacy `upt_session`. Those flags go on the JWT; porting branches on them per [`PORTING.md`](PORTING.md) §2.
-
-## Porting and tenancy
-
-1. **Tenancy** — `single` on UPT box first; national target is `shared_database` on `sdp_pusat`.
-2. **Site profile** — grep legacy `isPusat`, `isKanwil`, `upt_session`, `kanwil_session`; mirror exact branches ([`PORTING.md`](PORTING.md) §2).
-3. **Verify** — UPT on `db_sdp` (`single`) before cutover; Pusat and Kanwil on `sdp_pusat` (`shared_database`) when available.
-4. **Repositories** — `database_per_tenant`: never assume `database.default.database` after login; `shared_database`: same schema for all profiles, apply row/session scoping like legacy; Kanwil lists may use `kanwil_session` rather than JWT `uptId` alone.
+`SiteContextService::resolve()` still reads `001` after connect — empty → `isPusat`, Kanwil code → `isKanwil`. On national `shared_database`, optional login `tenantId` / `uptId` sets UPT officer context (`isPusat=false`, JWT `uptId`) without switching schema — mirrors legacy `upt_session`. Those flags go on the JWT; profile branching and verification rules live in [`PORTING.md`](PORTING.md) §2.

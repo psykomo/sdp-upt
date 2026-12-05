@@ -214,19 +214,14 @@ This app is React Router Framework Mode, SPA (`ssr: false`). Before changing rou
 
 **Scope:** Cutover hooks apply **only to `102sdp/` (`:8080`)**. Skip §6 completely for `sdp-pusat-legacy`-only slices (never modify `sdp-pusat-legacy/`). For shared slices, add the hook in `102sdp/` only and leave `sdp-pusat-legacy/` untouched.
 
-After `cekSecurity`:
+After `cekSecurity` (and before any PHP `LoginDP` block when dual-password is ported to the SPA, so `:8080` does not double-prompt while `?legacy=1` still falls through to PHP):
 
 ```php
 $this->load->library('sdp_sso');
-if ($this->sdp_sso->frontend_base_url()
-	&& ! $this->sdp_sso->prefer_legacy('YourPageKey'))
-{
-	$handover = $this->sdp_sso->handover_url('/new/path');
-	if ($handover) redirect($handover);
-}
+$this->sdp_sso->cutover('YourPageKey', '/new/path');
 ```
 
-Copy the last cutover helper rather than rewriting it.
+Do not copy-paste per-controller `cutOver*ToFrontend` helpers; use `Sdp_sso::cutover($page, $path)` directly.
 
 - `?legacy=1` sticky per page key; `?legacy=0` clears it
 - New key per URL so one flag does not pin the whole menu to PHP

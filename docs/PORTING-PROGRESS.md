@@ -1,47 +1,30 @@
 # Porting progress
 
-Update this file at the end of every finished slice. Rules: [`../AGENTS.md`](../AGENTS.md). Procedure: [`PORTING.md`](PORTING.md). Tenancy / schema: [`TENANCY.md`](TENANCY.md). Local sim: [`LOCAL-DATABASE.md`](LOCAL-DATABASE.md). Legacy sync: [`LEGACY-SYNC.md`](LEGACY-SYNC.md).
+Update this file at the end of every finished slice. Rules: [`../AGENTS.md`](../AGENTS.md). Procedure (profiles, row scope, cutover, rollback): [`PORTING.md`](PORTING.md). Tenancy: [`TENANCY.md`](TENANCY.md). Local DB: [`LOCAL-DATABASE.md`](LOCAL-DATABASE.md). Legacy sync: [`LEGACY-SYNC.md`](LEGACY-SYNC.md).
 
-Copy the last **Done** row. Do not rebuild auth, origins, lookups, or the UI shell.
-
-Every slice: read matching PHP in **`102sdp`** (UPT) and **`sdp-pusat-legacy`** (Kanwil/Pusat), merge into one API/SPA. Note tree-vs-tree diffs under national notes.
-
-When a slice is cut over in `102sdp`, add its key to `Sdp_sso::cutover_slices()` in `102sdp/system/application/libraries/Sdp_sso.php` so `/CutoverRollback` can toggle it. For `sdp-pusat-legacy`-only slices (never modified for cutover), put `—` in the **Cutover key** column.
-
-Per-slice rollback (no DB): UPT admin at http://127.0.0.1:8080/CutoverRollback writes `sdp_cutover.local.php`. Pusat drops `sdp_cutover.pusat.php` via installer. Missing key = stay cut over. See `docs/PORTING.md` §10.
-
-## Profile tags (UPT / Pusat / Kanwil)
-
-Standalone Kanwil **deploy** is out of scope. Tag **behavior** on each finished slice:
+Register every new `102sdp` cutover key in `Sdp_sso::cutover_slices()` (use `—` for `sdp-pusat-legacy`-only slices). Tag each finished row using:
 
 ```text
 Profiles: UPT ✅ | Pusat ⬜ | Kanwil ⬜
-Row scope: … (or N/A — no perkara/upt join)
+Row scope: … (or N/A)
 National notes: …
 ```
 
-- **Row scope** — how UPT / Kanwil / Pusat filtering is implemented (`perkara.ID_UPT`, `upt.KANWIL`, session keys, or N/A). Required for perkara-bound slices; see [`PORTING.md`](PORTING.md) §2 Row scope.
-
-- **UPT ✅** — verified on local `db_sdp` (required before `102sdp` cutover). Tag `UPT N/A` on `sdp-pusat-legacy`-only slices (hidden from UPT nav, `403`/`404` on UPT).
-- **Pusat ⬜** — verified on `sdp_pusat` with Pusat context when available (required for `sdp-pusat-legacy`-only slices that apply to Pusat; `N/A` if Kanwil-only).
-- **Kanwil ⬜** — verified on `sdp_pusat` with Kanwil context when available (Kanwil officer on national app, not standalone install; `N/A` if Pusat-only).
-- **National notes** — which legacy branches apply (`isPusat` only, `isKanwil` only, `isPusat \|\| isKanwil`, `upt_session`, `kanwil_session`, columns, joins, media). Cite **`102sdp` vs `sdp-pusat-legacy`** when they disagree. If Pusat and Kanwil share one branch, say so. List gaps explicitly.
-
-Put profile lines in the **Notes** column or as bullets under the table row.
+(`✅` verified, `⬜` unverified, `N/A` not applicable / hidden+denied on that profile; note `102sdp` vs `sdp-pusat-legacy` diffs and any remaining gaps explicitly.)
 
 ## Done
 
 | Slice | Legacy URL | New UI | API | Cutover key | Notes |
 |---|---|---|---|---|---|
-| Pencarian identitas | `/PencarianIdentitas` | `/identitas` | `GET /api/v1/identitas`, `GET /api/v1/identitas/export` | `PencarianIdentitas` | Grid + analisa. Menu `10`. Profiles: UPT ✅ \| Pusat ✅ \| Kanwil ✅ (`IdentitasProfilesFeatureTest`). Row scope: UPT `perkara.ID_UPT`; Kanwil `upt.KANWIL` (stricter than legacy unscoped search — intentional); Pusat open. National: `upt` join for Asal UPT (`isHq()`); grid columns from API `columns`; `canPrint` gates cetak menu; HQ working-scope picker (`POST /auth/working-scope`, JWT `sessionFilterUptId` / `sessionFilterKanwilId`) in app shell. Mode analisa: legacy `catatKunjungan` deep link to Kunjungan menu. |
+| Pencarian identitas | `/PencarianIdentitas` | `/identitas` | `GET /api/v1/identitas`, `GET /api/v1/identitas/export` | `PencarianIdentitas` | Grid + analisa. Menu `10`. `cari/no_induk/{noin}` preserves `?field=no_induk&q={noin}&activeOnly=0&mode=grid`. Profiles: UPT ✅ \| Pusat ✅ \| Kanwil ✅ (`IdentitasProfilesFeatureTest`). Row scope: UPT `perkara.ID_UPT`; Kanwil `upt.KANWIL` (stricter than legacy unscoped search — intentional); Pusat open. National: `upt` join for Asal UPT (`isHq()`); grid columns from API `columns`; `canPrint` gates cetak menu; HQ working-scope picker (`POST /auth/working-scope`, JWT `sessionFilterUptId` / `sessionFilterKanwilId`) in app shell. Mode analisa: legacy `catatKunjungan` deep link to Kunjungan menu. |
 | Lihat identitas | `/ManajemenIdentitas/lihat/{noin}` | `/identitas/:nomorInduk` | `GET /api/v1/identitas/{noin}`, `GET /api/v1/identitas/{noin}/documents`, `GET /api/v1/documents/{id}/download`, `GET /api/v1/documents/{id}/view` | `ManajemenIdentitas` | Read-only. Dukcapil / KTP panels skipped. Profiles: UPT ✅ \| Pusat ✅ \| Kanwil ✅ (`IdentitasProfilesFeatureTest`). Row scope on all paths; 403 cross-scope. National: mutasi photo path fallback via `IdentitasPhotoResolver` (`isHq()`). Dokumen lampiran tab on lihat (`Modules/Dokumen`). |
-| Ubah identitas | `/ManajemenIdentitas/viewEdit/{noin}` | `/identitas/:nomorInduk/ubah` | `GET /api/v1/identitas/{noin}/form`, `PUT /api/v1/identitas/{noin}`, `POST/PUT/DELETE /api/v1/identitas/{noin}/documents` + `/api/v1/documents/{id}` | `ManajemenIdentitasUbah` | Writes biodata/alamat/pekerjaan/keluarga/fisik/foto. Ambil Foto is `getUserMedia` on the ubah form (same PUT). Dual password stays on PHP before redirect. Scanner sidik jari, Dukcapil/KTP still legacy. Profiles: UPT ✅ \| Pusat ✅ \| Kanwil ✅ (`IdentitasProfilesFeatureTest`: HQ 403 write-guard + cross-scope 403). Row scope; AKSES002 locks tanggal lahir / kewarganegaraan / agama on form + PUT (`IdentitasSensitiveFieldService`). PDF dokumen upload/delete on dedicated tab; kemiripan add/remove UI wired to existing PUT `nomorIndukSimilar`. |
+| Ubah identitas | `/ManajemenIdentitas/viewEdit/{noin}` | `/identitas/:nomorInduk/ubah` | `GET /api/v1/identitas/{noin}/form`, `PUT /api/v1/identitas/{noin}`, `POST/PUT/DELETE /api/v1/identitas/{noin}/documents` + `/api/v1/documents/{id}` | `ManajemenIdentitasUbah` | Writes biodata/alamat/pekerjaan/keluarga/fisik/foto. Ambil Foto is `getUserMedia` on the ubah form (same PUT). Dual password follows `PAR8` (`daftar_referensi.CATATAN = 1`) on 8082 + API (`POST /api/v1/auth/supervisor` action `edit`, grant required on `PUT`; `?legacy=1` still uses PHP `LoginDP`). Scanner sidik jari, Dukcapil/KTP still legacy. Profiles: UPT ✅ \| Pusat ✅ \| Kanwil ✅ (`IdentitasProfilesFeatureTest`: HQ 403 write-guard + cross-scope 403 + PAR8 dual-password). Row scope; AKSES002 locks tanggal lahir / kewarganegaraan / agama on form + PUT (`IdentitasSensitiveFieldService`). PDF dokumen upload/delete on dedicated tab; kemiripan add/remove UI wired to existing PUT `nomorIndukSimilar`. |
 | Hapus identitas | `/ManajemenIdentitas/viewDelete/{noin}` | `/identitas/:nomorInduk/hapus` | `POST /api/v1/auth/supervisor`, `DELETE /api/v1/identitas/{noin}` | `ManajemenIdentitasHapus` | Supervisor dual password on 8082 (always, like PHP `viewDelete`). Grant required on DELETE. Refuses if open `perkara`. `?legacy=1` still uses PHP `LoginDP`. Profiles: UPT ✅ \| Pusat ✅ \| Kanwil ✅ (`IdentitasProfilesFeatureTest` + `AuthHandoverFeatureTest`). Row scope on DELETE. |
 | Tambah identitas | `/AddIdentitas` | `/identitas/baru` | `GET /api/v1/identitas/form`, `POST /api/v1/identitas` | `AddIdentitas` | Create only. Menu `10` write; HQ cannot create (`isHq()` + RBAC). `NOMOR_INDUK` = JWT `uptId`+Ymd+seq4 (not daftar_referensi `001` on national). Duplicate `validasiLokal` → 409 (NM_IBU matched to posted ayah — legacy quirk). BIN/BINTI on insert only. `KONSOLIDASI=0`. Shared `IdentitasWriteMapper` with ubah. Sidik jari capture / Dukcapil / dokumen-on-create / Registrasi session stay 8080. Profiles: UPT ✅ \| Pusat ✅ \| Kanwil ✅ (`IdentitasProfilesFeatureTest`: HQ 403 write-guard). Row scope: create prefix = JWT uptId. |
 
 Auth, JWT handover, public-host origins, lookups (`agama`, `pendidikan`, `kelamin`, `kewarganegaraan`), and the Identitas chrome are in place. Do not rebuild them.
 
-Frontend runtime: static SPA on :8082 behind Caddy (local) / Apache or nginx (UPT). CI4 sets httpOnly `sdp_token`. Hapus supervisor grant is `sessionStorage` for 10 minutes. Copy `clientLoader` / `clientAction` from the last Identitas route.
+Frontend runtime: static SPA on :8082 behind Caddy (local) / Apache or nginx (UPT). CI4 sets httpOnly `sdp_token`. Supervisor grants (`hapus` and `PAR8` `ubah`) are stored in `sessionStorage` for 10 minutes per scope. Copy `clientLoader` / `clientAction` from the last Identitas route.
 
 ## Identitas — known gaps (tracked)
 

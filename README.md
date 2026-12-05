@@ -8,11 +8,10 @@ This repo holds workspace docs and run scripts only. Clone the apps into `102sdp
 - Standing agent rules: [`AGENTS.md`](AGENTS.md)
 - How to port one slice: [`docs/PORTING.md`](docs/PORTING.md)
 - What is already ported: [`docs/PORTING-PROGRESS.md`](docs/PORTING-PROGRESS.md)
-- UPT runtime and the 8081 rule: [`docs/UPT-RUNTIME.md`](docs/UPT-RUNTIME.md)
+- UPT runtime, SPA proxy contract, and the 8081 rule: [`docs/UPT-RUNTIME.md`](docs/UPT-RUNTIME.md)
 - Tenancy / one MariaDB, many UPT schemas: [`docs/TENANCY.md`](docs/TENANCY.md)
 - Local DB production simulation: [`docs/LOCAL-DATABASE.md`](docs/LOCAL-DATABASE.md)
 - Legacy sync & triage: [`docs/LEGACY-SYNC.md`](docs/LEGACY-SYNC.md)
-- SPA + proxy: [`docs/SPA-PROXY.md`](docs/SPA-PROXY.md)
 
 ```bash
 ./start-sdp.sh --dev     # porting: Vite HMR on :8082 (starts legacy :8080, pusat :9080, api :8081, frontend :8082)

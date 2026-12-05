@@ -2,7 +2,7 @@
 
 Standing rules: [`../AGENTS.md`](../AGENTS.md).  
 How to port a slice: [`PORTING.md`](PORTING.md).  
-Proxy contract: [`SPA-PROXY.md`](SPA-PROXY.md).
+Tenancy / MariaDB: [`TENANCY.md`](TENANCY.md).
 
 8082 sits **on the UPT**, not at Pusat, unless a later 100% cut-over deploy puts API+UI at Pusat. Public hosts (`sdp.caripasal.com`, `sdp-api…`, `sdp-front…`) are for tunnels and origin rewriting.
 
@@ -31,23 +31,25 @@ Same-origin `/api` through the 8082 proxy is required. Officers must not dial `:
 
 What that buys:
 
-- JWT is an httpOnly `sdp_token` cookie on the **8082 host**, set by CI4 (`POST /auth/login`, `POST /auth/cookie`). JS cannot read it.
-- The SPA calls `/api/v1/…` with `credentials: 'same-origin'`. The proxy forwards the cookie to localhost 8081. `JwtAuthFilter` accepts `Authorization: Bearer` **or** cookie `sdp_token`.
+- JWT is an httpOnly `sdp_token` cookie on the **8082 host**, set by CI4 (`POST /auth/login`, `POST /auth/cookie`; `HttpOnly; Path=/; SameSite=Lax`, `Secure` on HTTPS). JS never reads the token and never stores JWTs in `localStorage`.
+- PHP `Sdp_sso` hands over via a 60-second JWT in the URL fragment (`/auth/legacy#token=…&return=…`), so handover tokens stay out of proxy logs; `/auth/legacy` `clientLoader` exchanges it via `POST /api/v1/auth/cookie`.
+- Dual-password supervisor grants (`POST /api/v1/auth/supervisor`) travel in `X-SDP-Supervisor-Grant`, stored in `sessionStorage` for 10 minutes per scope.
+- The SPA calls same-origin `/api/v1/…` (`apiBase() = ''`, `credentials: 'same-origin'`). The proxy forwards the cookie to localhost 8081. `JwtAuthFilter` accepts `Authorization: Bearer` **or** cookie `sdp_token`. Logout calls `POST /api/v1/auth/logout` to expire the cookie.
 - 8081 stays off the LAN. No CORS on officer PCs. CI4 is not a public app.
 - `PublicOrigins` / `X-SDP-Public-Host` stay the rewrite layer for public-host tunnels.
 
 Do **not** open 8081 on the LAN with CORS so the SPA can `fetch('http://upt:8081/…')`. That is a new auth surface and it makes CI4 browser-facing.
 
-## Proxy contract
+## Proxy contract (vendor-neutral)
 
 One listener on the officer frontend port (8082 locally):
 
-- `/api/*` → `127.0.0.1:8081` with the path unchanged
-- `/*` → static `build/client`, missing path → `index.html`
+- `/api/*` → `127.0.0.1:8081` with the path unchanged (`/api/v1/identitas` stays `/api/v1/identitas`)
+- `/*` → static `sdp-upt-frontend/build/client`, missing path → `index.html` (React Router SPA, `ssr: false`, `clientLoader` / `clientAction`)
 - Forward `Cookie`, `Authorization`, `X-SDP-Public-Host`, `X-SDP-Supervisor-Grant`, `Content-Type`
 - Forward upstream `Set-Cookie` without rewriting `Path` or `Domain`
 
-Examples: [`../deploy/Caddyfile`](../deploy/Caddyfile) (local), [`../deploy/nginx.conf.example`](../deploy/nginx.conf.example), [`../deploy/apache.conf.example`](../deploy/apache.conf.example).
+Examples: [`../deploy/Caddyfile`](../deploy/Caddyfile) (local `./start-sdp.sh frontend`), [`../deploy/nginx.conf.example`](../deploy/nginx.conf.example), [`../deploy/apache.conf.example`](../deploy/apache.conf.example). Avoid vendor-specific proxy tricks (e.g. Caddy-only `handle_path`) that Apache/nginx cannot mirror.
 
 The **app** only knows same-origin `/api/v1`. It does not know Caddy, Apache, or nginx.
 
